@@ -1,0 +1,7 @@
+node_modules/
+.env
+.env.*
+!.env.example
+runs/*.sqlite
+.omega/chat-sessions.v2/
+.omega/chat-memory.json.key
