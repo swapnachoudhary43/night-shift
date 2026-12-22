@@ -1,0 +1,22 @@
+{
+  "name": "night-shift",
+  "version": "1.0.0",
+  "description": "Overnight tech-debt crew for the WeMakeDevs Night Shift hackathon",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/index.js"
+  },
+  "keywords": [
+    "hackathon",
+    "night-shift",
+    "tech-debt",
+    "workflow"
+  ],
+  "author": "Night Shift Crew",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@future-agi/omega-core": "^1.9.0"
+  }
+}

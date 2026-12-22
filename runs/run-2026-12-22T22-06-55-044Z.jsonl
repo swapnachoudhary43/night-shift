@@ -1,0 +1,9 @@
+{"timestamp":"2026-12-22T22:06:55.045Z","level":"info","message":"Night Shift starting up"}
+{"timestamp":"2026-12-22T22:06:55.050Z","level":"info","message":"Configuration loaded successfully","targetRepo":"swapnachoudhary43/night-shift-ledger","projectKey":"swapnachoudhary43_night-shift-ledger"}
+{"timestamp":"2026-12-22T22:06:55.052Z","level":"info","message":"Running SonarCloud Scout explicitly"}
+{"timestamp":"2026-12-22T22:06:55.052Z","level":"info","message":"Starting SonarCloud scout run"}
+{"timestamp":"2026-12-22T22:06:55.053Z","level":"debug","message":"Fetching SonarCloud issues page","page":1,"pageSize":100,"url":"https://sonarcloud.io/api/issues/search?componentKeys=swapnachoudhary43_night-shift-ledger&resolved=false&p=1&ps=100"}
+{"timestamp":"2026-12-22T22:06:55.962Z","level":"info","message":"Fetched page 1 of SonarCloud issues","count":1,"totalFetched":1,"totalExpected":1}
+{"timestamp":"2026-12-22T22:06:55.965Z","level":"info","message":"Issue queue updated","totalScouted":1,"added":1,"updated":0}
+{"timestamp":"2026-12-22T22:06:55.968Z","level":"info","message":"SonarCloud scout run completed successfully","added":1,"updated":0,"total":1}
+{"timestamp":"2026-12-22T22:06:55.970Z","level":"info","message":"Scout run finished successfully","added":1,"updated":0,"total":1}

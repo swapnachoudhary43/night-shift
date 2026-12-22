@@ -1,0 +1,31 @@
+{"timestamp":"2026-12-22T22:28:05.082Z","level":"info","message":"Night Shift starting up"}
+{"timestamp":"2026-12-22T22:28:05.083Z","level":"info","message":"Configuration loaded successfully","targetRepo":"swapnachoudhary43/night-shift-ledger","projectKey":"swapnachoudhary43_night-shift-ledger"}
+{"timestamp":"2026-12-22T22:28:05.083Z","level":"info","message":"Running Omega-orchestrated Scout -> Triage workflow"}
+{"timestamp":"2026-12-22T22:28:05.089Z","level":"info","message":"Starting Omega Scout -> Triage workflow"}
+{"timestamp":"2026-12-22T22:28:05.093Z","level":"info","message":"Omega workflow started","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","workflowId":"night-shift-scout-triage"}
+{"timestamp":"2026-12-22T22:28:05.097Z","level":"info","message":"Omega workflow step outcome","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","kind":"workflow.step.finished","nodeId":"input"}
+{"timestamp":"2026-12-22T22:28:05.101Z","level":"info","message":"Omega checkpoint event saved","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","phase":"after_superstep","superstep":0,"completedNodeIds":["input"],"nextNodeIds":["scout"]}
+{"timestamp":"2026-12-22T22:28:05.105Z","level":"info","message":"Omega tool scout_issues starting"}
+{"timestamp":"2026-12-22T22:28:05.105Z","level":"info","message":"Starting SonarCloud scout run"}
+{"timestamp":"2026-12-22T22:28:05.106Z","level":"debug","message":"Fetching SonarCloud issues page","page":1,"pageSize":100,"url":"https://sonarcloud.io/api/issues/search?componentKeys=swapnachoudhary43_night-shift-ledger&resolved=false&p=1&ps=100"}
+{"timestamp":"2026-12-22T22:28:06.090Z","level":"info","message":"Fetched page 1 of SonarCloud issues","count":1,"totalFetched":1,"totalExpected":1}
+{"timestamp":"2026-12-22T22:28:06.096Z","level":"info","message":"Issue queue updated","totalScouted":1,"added":0,"updated":1}
+{"timestamp":"2026-12-22T22:28:06.097Z","level":"info","message":"SonarCloud scout run completed successfully","added":0,"updated":1,"total":1}
+{"timestamp":"2026-12-22T22:28:06.097Z","level":"info","message":"Omega tool scout_issues finished","added":0,"updated":1,"total":1}
+{"timestamp":"2026-12-22T22:28:06.099Z","level":"info","message":"Omega workflow step outcome","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","kind":"workflow.step.finished","nodeId":"scout"}
+{"timestamp":"2026-12-22T22:28:06.104Z","level":"info","message":"Omega checkpoint event saved","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","phase":"after_superstep","superstep":1,"completedNodeIds":["input","scout"],"nextNodeIds":["triage"]}
+{"timestamp":"2026-12-22T22:28:06.106Z","level":"info","message":"Omega tool triage_issues starting"}
+{"timestamp":"2026-12-22T22:28:06.106Z","level":"info","message":"Starting Triage Agent run"}
+{"timestamp":"2026-12-22T22:28:06.110Z","level":"debug","message":"Skipping already triaged or completed issue","issueKey":"AaKfdiBFyhlVb78TS2Su","triageStatus":"needs-human","completedStep":"triaged"}
+{"timestamp":"2026-12-22T22:28:06.110Z","level":"info","message":"Triage Agent run completed successfully","processed":0,"skipped":1,"safe":0,"needsHuman":0}
+{"timestamp":"2026-12-22T22:28:06.110Z","level":"info","message":"Omega tool triage_issues finished","processed":0,"skipped":1,"safe":0,"needsHuman":0}
+{"timestamp":"2026-12-22T22:28:06.111Z","level":"info","message":"Omega workflow step outcome","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","kind":"workflow.step.finished","nodeId":"triage"}
+{"timestamp":"2026-12-22T22:28:06.116Z","level":"info","message":"Omega checkpoint event saved","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","phase":"after_superstep","superstep":2,"completedNodeIds":["input","scout","triage"],"nextNodeIds":["safety"]}
+{"timestamp":"2026-12-22T22:28:06.121Z","level":"info","message":"Omega safety boundary applied","eligible":0,"blocked":1,"fixerImplemented":false}
+{"timestamp":"2026-12-22T22:28:06.122Z","level":"info","message":"Omega workflow step outcome","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","kind":"workflow.step.finished","nodeId":"safety"}
+{"timestamp":"2026-12-22T22:28:06.155Z","level":"info","message":"Omega checkpoint event saved","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","phase":"after_superstep","superstep":3,"completedNodeIds":["input","scout","triage","safety"],"nextNodeIds":["final"]}
+{"timestamp":"2026-12-22T22:28:06.156Z","level":"info","message":"Omega workflow step outcome","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","kind":"workflow.step.finished","nodeId":"final"}
+{"timestamp":"2026-12-22T22:28:06.160Z","level":"info","message":"Omega checkpoint event saved","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","phase":"after_superstep","superstep":4,"completedNodeIds":["input","scout","triage","safety","final"],"nextNodeIds":[]}
+{"timestamp":"2026-12-22T22:28:06.165Z","level":"info","message":"Omega checkpoint event saved","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","phase":"finished","superstep":4,"completedNodeIds":["input","scout","triage","safety","final"],"nextNodeIds":[]}
+{"timestamp":"2026-12-22T22:28:06.167Z","level":"info","message":"Omega workflow completed","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","status":"succeeded","steps":["input","scout","triage","safety","final"]}
+{"timestamp":"2026-12-22T22:28:06.167Z","level":"info","message":"Omega workflow finished successfully","workflowRunId":"workflow_run_b600c884-6445-4066-aaa6-a386a77e16dc","status":"succeeded","resumed":false,"output":{"eligibleForFixer":[],"blockedFromFixer":[{"key":"AaKfdiBFyhlVb78TS2Su","triageStatus":"needs-human","reason":"Issue severity is CRITICAL, which requires human review."}],"fixerImplemented":false},"steps":[{"nodeId":"input","status":"succeeded","superstep":0},{"nodeId":"scout","status":"succeeded","superstep":1},{"nodeId":"triage","status":"succeeded","superstep":2},{"nodeId":"safety","status":"succeeded","superstep":3},{"nodeId":"final","status":"succeeded","superstep":4}]}

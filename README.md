@@ -2,24 +2,96 @@
 
 Overnight tech-debt crew for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift).
 
-A small team of Omega agents reads SonarQube issues on a target repo, picks safe fixes, hands each code change to Tirion, and opens a pull request only after the quality gate passes. Progress is saved to disk so a crash resumes from the last finished step. Every step is written to `runs/`.
+This repository implements a Night Shift crew that scouts SonarCloud issues, triages them conservatively, orchestrates the workflow with Omega, and can hand isolated fixture fixes to Tirion. Checkpoints are saved to disk so an interrupted Omega run can resume from the last finished step. Run logs are written to `runs/`.
 
-The target application lives in a separate public repo so this project's `main` branch can keep a passing SonarQube quality gate:
+The target application lives in a separate public repo:
 
 - Target: [swapnachoudhary43/night-shift-ledger](https://github.com/swapnachoudhary43/night-shift-ledger)
 
-## Status
+Pull requests, merges, live ledger edits, and a live passing SonarCloud quality gate on this repository's `main` branch are not implemented or verified yet.
 
-Setup is in progress. The agent crew will be built with Tirion and run on Omega.
+## Architecture & Project Structure
 
-## Requirements
+- `src/config.js`: Configuration loading and validation with robust environment variable parsing.
+- `src/logger.js`: Structured timestamped JSONL logging (`runs/`).
+- `src/checkpoint.js`: Persistent per-issue workflow checkpoints with atomic file writes (temp file + rename) and safe resume-state loading (`state/`).
+- `src/scout.js`: SonarCloud Scout integrating authenticated SonarQube Cloud Web API queries (`GET /api/issues/search`), pagination, normalized issue records (`key`, `rule`, `severity`, `component`, `message`, `type`, `status`), robust error handling, and persistent atomic issue queue management under `state/` preserving existing triage statuses.
+- `src/triage.js`: Triage Agent implementing conservative deterministic issue classification (`safe` vs `needs-human`). CRITICAL/BLOCKER, security issues, sensitive paths, eval/dynamic execution, and uncertain cases are `needs-human`. Only clearly low-risk MINOR or INFO issues may be `safe`.
+- `src/pipeline.js`: Scout → Triage workflow. Saves a pipeline checkpoint after Scout and again after Triage, and skips issues that are already triaged.
+- `src/omega-orchestrator.js`: Official `@future-agi/omega-core` workflow. Registers Scout, Triage, safety-boundary, fixer, and verification/reporting tools, saves Omega checkpoints after each superstep, and resumes an unfinished run with `AgentWorkflowRunner.resume`.
+- `src/tirion-fixer.js`: Tirion CLI adapter. Invokes the installed `tirion` subprocess only after a persisted `safe` triage result and a fresh safety recheck.
+- `src/fix-verifier.js`: After a Tirion attempt, runs the fixture test command, inspects the working-tree diff, and refuses to treat a process exit as proof that an issue is fixed.
+- `src/sonar-verifier.js`: SonarCloud verification. Retrieves the latest analysis and quality-gate status, distinguishes `OK`, `ERROR`, `NONE`, stale, and unavailable states, and never treats HTTP 200 or a green gate as proof that an issue is fixed.
+- `src/run-report.js`: Machine-readable JSON and human-readable text run reports with secret redaction.
+- `src/index.js`: Main entry point. Default `npm start` runs Scout → Triage. `--scout`, `--triage`, and `--omega` run one path.
+- `tests/`: Automated unit and integration tests covering configuration, logging, checkpoints, Scout, Triage, the Scout → Triage pipeline, the Omega workflow, the Tirion fixer, SonarCloud verification, and reporting.
+
+## Tirion fixer and safety boundary
+
+Omega runs Scout, then Triage, then a safety boundary, then the fixer. Only issues with persisted `triageStatus === "safe"` that still classify as safe may enter the fixer. CRITICAL/BLOCKER issues, vulnerabilities, security hotspots, sensitive paths, uncertain classifications, and the real ledger `javascript:S1523` eval issue stay `needs-human` and are never passed to Tirion. Tirion cannot reclassify an issue as safe.
+
+The installed Tirion CLI is invoked as a subprocess:
+
+```bash
+tirion --cd <workspace> --mode build --access workspace --prompt-permission-mode fail-on-ask --prompt "<issue-specific prompt>" --format result-json --timeout <seconds> --quiet --ephemeral
+```
+
+A successful Tirion exit is not treated as a fix. The verifier runs the fixture tests and checks the diff. Failed tests, an empty diff, unexpected files, timeout, or a non-zero exit become `failed`, `timed_out`, or `needs_human`. If a fix was interrupted (`fixerStatus: in_progress`) the next run marks it `needs_human` and does not retry.
+
+Live fixing of the real ledger is experimental and is not authorized. The real `night-shift-ledger` repository has not been modified, and live Tirion fixing has not been verified. Pull requests, merges, and quality-gate automation are not implemented.
+
+## SonarCloud verification and reporting
+
+Omega now runs a verification and reporting stage after the fixer. Each issue records the fixer outcome, test results, changed files, and fresh SonarCloud issue data when it is available. Results are persisted on the issue checkpoint as `fixed_and_verified`, `fix_attempted_unverified`, `failed`, or `needs_human`. A completed verification for the same analysis is not repeated. If SonarCloud cannot be reached, the result is `UNAVAILABLE` and is never reported as passed.
+
+A green quality gate does not mark an issue fixed. An issue is `fixed_and_verified` only when fresh issue data confirms that it is resolved.
+
+The two SonarCloud projects stay separate:
+
+- `SONAR_PROJECT_KEY` is the target application project for `swapnachoudhary43/night-shift-ledger`. The current local value is `swapnachoudhary43_night-shift-ledger`.
+- `SONAR_SUBMISSION_PROJECT_KEY` is the optional submission project for `swapnachoudhary43/night-shift`. The hackathon quality gate must be checked against that project's `main` branch (`SONAR_SUBMISSION_BRANCH=main`).
+
+Do not reuse the ledger key for the submission repository. If `SONAR_SUBMISSION_PROJECT_KEY` is unset, submission-gate verification is reported as unavailable. This project does not invent a submission key or create a SonarCloud project. To enable the submission check, import `swapnachoudhary43/night-shift` into SonarQube Cloud if needed, then set `SONAR_SUBMISSION_PROJECT_KEY` in local `.env` to that project's key.
+
+Verification uses these documented SonarCloud APIs:
+
+- `GET /api/project_analyses/search` with `project`, `branch`, `ps=1`, and `organization` when configured. Fields used: `analyses[].key`, `analyses[].date`, `analyses[].revision`.
+- `GET /api/qualitygates/project_status` with `projectKey`, `branch`, `analysisId`, and `organization` when configured. Fields used: `projectStatus.status`, `projectStatus.conditions`.
+- `GET /api/issues/search` with `issues`, `componentKeys`, `ps=1`, and `organization` when configured. Fields used: `issues[].key`, `issues[].status`, `issues[].issueStatus`, `issues[].resolution`, `issues[].project`.
+
+Reports are written to `runs/report-*.json` and `runs/report-*.txt`. Tokens and other secrets are redacted.
+
+## Setup & Requirements
 
 - Node.js 22.18 or later
-- Tirion, connected to Google Gemini
-- Omega (`@future-agi/omega-core`, `@future-agi/omega-sdk`, `@future-agi/omega-memory`)
+- Tirion, connected to Google Gemini, for isolated fixture fixing
+- Omega (`@future-agi/omega-core`)
 - A public GitHub repo imported into SonarQube Cloud
 
-Copy `.env.example` to `.env` and fill in local values. Do not commit secrets.
+1. Copy `.env.example` to `.env` and fill in local values (including `SONAR_TOKEN`, `SONAR_PROJECT_KEY`, and `TARGET_REPO`). Set `SONAR_SUBMISSION_PROJECT_KEY` only after the submission SonarCloud project is known. Do not commit secrets.
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Run tests:
+   ```bash
+   npm test
+   ```
+4. Run the Scout → Triage pipeline:
+   ```bash
+   npm start
+   ```
+   Optional single stages:
+   ```bash
+   npm start -- --scout
+   npm start -- --triage
+   ```
+   Omega-orchestrated Scout → Triage → safety boundary → fixer → verification and reporting, with checkpoint resume:
+   ```bash
+   npm start -- --omega
+   ```
+   The Omega command currently refuses live Tirion edits. Isolated fixture tests mock the Tirion subprocess and do not call a paid model. Verification tests mock SonarCloud responses and do not modify `night-shift-ledger`.
+
 
 ## License
 

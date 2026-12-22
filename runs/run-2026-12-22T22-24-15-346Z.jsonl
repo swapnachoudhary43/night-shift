@@ -1,0 +1,16 @@
+{"timestamp":"2026-12-22T22:24:15.350Z","level":"info","message":"Night Shift starting up"}
+{"timestamp":"2026-12-22T22:24:15.358Z","level":"info","message":"Configuration loaded successfully","targetRepo":"swapnachoudhary43/night-shift-ledger","projectKey":"swapnachoudhary43_night-shift-ledger"}
+{"timestamp":"2026-12-22T22:24:15.360Z","level":"info","message":"Running Scout -> Triage pipeline"}
+{"timestamp":"2026-12-22T22:24:15.361Z","level":"info","message":"Starting Scout -> Triage pipeline"}
+{"timestamp":"2026-12-22T22:24:15.361Z","level":"info","message":"Starting SonarCloud scout run"}
+{"timestamp":"2026-12-22T22:24:15.362Z","level":"debug","message":"Fetching SonarCloud issues page","page":1,"pageSize":100,"url":"https://sonarcloud.io/api/issues/search?componentKeys=swapnachoudhary43_night-shift-ledger&resolved=false&p=1&ps=100"}
+{"timestamp":"2026-12-22T22:24:16.352Z","level":"info","message":"Fetched page 1 of SonarCloud issues","count":1,"totalFetched":1,"totalExpected":1}
+{"timestamp":"2026-12-22T22:24:16.359Z","level":"info","message":"Issue queue updated","totalScouted":1,"added":0,"updated":1}
+{"timestamp":"2026-12-22T22:24:16.360Z","level":"info","message":"SonarCloud scout run completed successfully","added":0,"updated":1,"total":1}
+{"timestamp":"2026-12-22T22:24:16.366Z","level":"info","message":"Scout stage checkpoint saved","added":0,"updated":1,"total":1}
+{"timestamp":"2026-12-22T22:24:16.366Z","level":"info","message":"Starting Triage Agent run"}
+{"timestamp":"2026-12-22T22:24:16.372Z","level":"debug","message":"Skipping already triaged or completed issue","issueKey":"AaKfdiBFyhlVb78TS2Su","triageStatus":"needs-human","completedStep":"triaged"}
+{"timestamp":"2026-12-22T22:24:16.372Z","level":"info","message":"Triage Agent run completed successfully","processed":0,"skipped":1,"safe":0,"needsHuman":0}
+{"timestamp":"2026-12-22T22:24:16.376Z","level":"info","message":"Triage stage checkpoint saved","processed":0,"skipped":1,"safe":0,"needsHuman":0}
+{"timestamp":"2026-12-22T22:24:16.376Z","level":"info","message":"Scout -> Triage pipeline completed","scout":{"added":0,"updated":1,"total":1},"triage":{"processed":0,"skipped":1,"safe":0,"needsHuman":0}}
+{"timestamp":"2026-12-22T22:24:16.377Z","level":"info","message":"Pipeline run finished successfully","scout":{"added":0,"updated":1,"total":1},"triage":{"processed":0,"skipped":1,"safe":0,"needsHuman":0}}
