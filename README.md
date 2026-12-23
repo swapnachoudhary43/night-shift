@@ -24,8 +24,9 @@ Pull requests, merges, live ledger edits, and a live passing SonarCloud quality 
 - `src/fix-verifier.js`: After a Tirion attempt, runs the fixture test command, inspects the working-tree diff, and refuses to treat a process exit as proof that an issue is fixed.
 - `src/sonar-verifier.js`: SonarCloud verification. Retrieves the latest analysis and quality-gate status, distinguishes `OK`, `ERROR`, `NONE`, stale, and unavailable states, and never treats HTTP 200 or a green gate as proof that an issue is fixed.
 - `src/run-report.js`: Machine-readable JSON and human-readable text run reports with secret redaction.
-- `src/index.js`: Main entry point. Default `npm start` runs Scout → Triage. `--scout`, `--triage`, and `--omega` run one path.
-- `tests/`: Automated unit and integration tests covering configuration, logging, checkpoints, Scout, Triage, the Scout → Triage pipeline, the Omega workflow, the Tirion fixer, SonarCloud verification, and reporting.
+- `src/watch-runner.js`: Six-hour watch mode. Repeats genuine Omega cycles, persists `state/watch-session.json`, holds an exclusive lock, retries transient SonarCloud failures, and writes `runs/watch-report-*.json` plus `runs/watch-report-*.txt`.
+- `src/index.js`: Main entry point. Default `npm start` runs Scout → Triage. `--scout`, `--triage`, and `--omega` run one path. `--watch` starts watch mode.
+- `tests/`: Automated unit and integration tests covering configuration, logging, checkpoints, Scout, Triage, the Scout → Triage pipeline, the Omega workflow, the Tirion fixer, SonarCloud verification, reporting, and watch mode.
 
 ## Tirion fixer and safety boundary
 
@@ -91,7 +92,22 @@ Reports are written to `runs/report-*.json` and `runs/report-*.txt`. Tokens and 
    ```bash
    npm start -- --omega
    ```
-   The Omega command currently refuses live Tirion edits. Isolated fixture tests mock the Tirion subprocess and do not call a paid model. Verification tests mock SonarCloud responses and do not modify `night-shift-ledger`.
+   Six-hour watch mode, which repeats genuine Omega cycles against SonarCloud:
+   ```bash
+   npm start -- --watch
+   ```
+   Watch mode defaults to a duration of 21,600,000 ms (6 hours) and a poll interval of 900,000 ms (15 minutes). Live intervals shorter than 300,000 ms (5 minutes) are raised to that minimum. Optional environment variables `WATCH_DURATION_MS` and `WATCH_INTERVAL_MS` override the defaults. The session checkpoint is `state/watch-session.json`. The exclusive lock is `state/watch-session.lock`. Session logs stay in `runs/run-*.jsonl`. The final report is written to `runs/watch-report-<timestamp>.json` and `runs/watch-report-<timestamp>.txt`.
+
+   Watch lock behavior:
+   - A lock whose PID belongs to a live process prevents another watch process from starting. That live lock is never removed by a second starter.
+   - A malformed, empty, truncated, or unreadable lock file is treated as occupied. Watch mode does not delete it. Investigate `state/watch-session.lock` manually before starting again.
+   - A stale lock that belongs to a dead process can be recovered. Recovery claims the stale lock, confirms the recorded PID is still dead, and then creates a new exclusive lock. Two concurrent recoveries cannot both keep the same lock.
+
+   If watch mode restarts while a session is `running` or `interrupted` and the planned end time has not passed, it resumes the remaining duration and continues from the saved cycle counters. An unfinished Omega workflow is resumed before a new cycle starts. If the current open cycle already has a finished Omega checkpoint for that cycle, watch mode recovers the completed Omega result from the checkpoint and records the cycle without running Omega again and without a fresh Scout fetch. If the planned end has already passed and no completed status was persisted, the session is marked `interrupted`. Elapsed time is never treated as successful completion.
+
+   `SIGINT` or `SIGTERM` stops new cycles, lets an active Omega operation finish or fail, cancels any pending retry or backoff, persists the session, and records an early shutdown as `interrupted`. The session deadline also cancels pending retries and backoff. Watch mode does not launch another Omega attempt after shutdown or after the planned end time. An incomplete cycle interrupted this way is recorded as `interrupted` or `failed`, never as successful.
+
+   The Omega command and watch mode currently refuse live Tirion edits. Live ledger modifications remain disabled. Isolated fixture tests mock the Tirion subprocess and do not call a paid model. Verification tests mock SonarCloud responses and do not modify `night-shift-ledger`.
 
 
 ## License

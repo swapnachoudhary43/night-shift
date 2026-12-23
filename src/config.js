@@ -41,7 +41,9 @@ const CONFIG_SCHEMA = {
   SONAR_SUBMISSION_BRANCH: { type: 'string', required: false, default: 'main' },
   SONAR_PAGE_SIZE: { type: 'number', required: false, default: 100 },
   LOG_LEVEL: { type: 'string', required: false, default: 'info' },
-  FIXER_WORKSPACE: { type: 'string', required: false }
+  FIXER_WORKSPACE: { type: 'string', required: false },
+  WATCH_DURATION_MS: { type: 'number', required: false, default: 21600000 },
+  WATCH_INTERVAL_MS: { type: 'number', required: false, default: 900000 }
 };
 
 export function loadConfig(env = process.env, envPath = '.env') {

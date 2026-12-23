@@ -64,6 +64,15 @@ export class SonarCloudVerifier {
     };
   }
 
+  authFailure(err, extra = {}) {
+    return this.unavailable(err.message, {
+      errorCode: 'AUTH',
+      status: err.status || null,
+      fatalAuth: true,
+      ...extra
+    });
+  }
+
   authHeaders() {
     if (!this.config.SONAR_TOKEN) {
       throw new Error('Missing required configuration: SONAR_TOKEN');
@@ -268,11 +277,21 @@ export class SonarCloudVerifier {
         checkedAt
       };
     } catch (err) {
+      if (err.code === 'AUTH' || err.status === 401 || err.status === 403) {
+        return this.authFailure(err, {
+          role,
+          projectKey,
+          branch,
+          checkedAt
+        });
+      }
       return this.unavailable(err.message, {
         role,
         projectKey,
         branch,
         errorCode: err.code || 'API',
+        status: err.status || null,
+        fatalAuth: false,
         checkedAt
       });
     }
@@ -372,6 +391,25 @@ export class SonarCloudVerifier {
       } catch (err) {
         verificationError = err.message;
         verificationAvailable = false;
+        if (err.code === 'AUTH' || err.status === 401 || err.status === 403) {
+          return {
+            key: issueKey,
+            status: 'fix_attempted_unverified',
+            reason: err.message,
+            fixerStatus: fixerOutcome?.status || issue.fixerStatus || null,
+            testsPassed: fixerOutcome?.verification?.testsPassed ?? null,
+            changedFiles: fixerOutcome?.verification?.changedFiles || [],
+            sonarIssueStatus: null,
+            sonarProject: this.targetProjectKey(),
+            sonarResolved: false,
+            verificationAvailable: false,
+            verificationError,
+            verificationErrorCode: 'AUTH',
+            verificationStatusCode: err.status || null,
+            fatalAuth: true,
+            checkedAt: new Date(this.now()).toISOString()
+          };
+        }
       }
     } else {
       verificationError = 'SonarCloud issue verification is unavailable.';
@@ -396,7 +434,22 @@ export class SonarCloudVerifier {
       sonarResolved: isResolvedIssue(sonarIssue),
       verificationAvailable,
       verificationError,
+      verificationErrorCode: null,
+      fatalAuth: false,
       checkedAt: new Date(this.now()).toISOString()
     };
   }
+}
+
+export function isFatalAuthVerification(result) {
+  if (!result) {
+    return false;
+  }
+  return result.fatalAuth === true
+    || result.errorCode === 'AUTH'
+    || result.verificationErrorCode === 'AUTH'
+    || result.status === 401
+    || result.status === 403
+    || result.verificationStatusCode === 401
+    || result.verificationStatusCode === 403;
 }

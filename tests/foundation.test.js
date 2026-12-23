@@ -61,6 +61,36 @@ test('Logger writes timestamped JSONL entries', async () => {
   fs.rmSync(testRunDir, { recursive: true, force: true });
 });
 
+test('Logger redacts secrets in messages and nested metadata', async () => {
+  const testRunDir = path.join('runs', 'test-run-redact-' + Date.now());
+  const logger = new Logger({
+    logDir: testRunDir,
+    consoleEnabled: false,
+    secrets: ['super-secret-token']
+  });
+  logger.error('Authorization failed for super-secret-token', {
+    error: 'Bearer super-secret-token',
+    nested: {
+      apiKey: 'abcd',
+      detail: 'token super-secret-token',
+      authorization: 'Basic abcdef'
+    }
+  });
+  await logger.close();
+
+  const content = fs.readFileSync(logger.logFilePath, 'utf8');
+  const parsed = JSON.parse(content.trim());
+  assert.ok(!content.includes('super-secret-token'));
+  assert.strictEqual(parsed.nested.apiKey, '[REDACTED]');
+  assert.strictEqual(parsed.nested.authorization, '[REDACTED]');
+  assert.match(parsed.message, /Authorization failed/);
+  assert.match(parsed.nested.detail, /\[REDACTED\]/);
+  assert.ok(parsed.timestamp);
+  assert.strictEqual(parsed.level, 'error');
+
+  fs.rmSync(testRunDir, { recursive: true, force: true });
+});
+
 test('CheckpointManager atomic writes and safe resume-state loading', async () => {
   const testStateDir = path.join('state', 'test-state-' + Date.now());
   const cm = new CheckpointManager({ stateDir: testStateDir });

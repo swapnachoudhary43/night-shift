@@ -15,7 +15,7 @@ import { SonarScout } from './scout.js';
 import { TriageAgent } from './triage.js';
 import { CheckpointManager } from './checkpoint.js';
 import { TirionFixer } from './tirion-fixer.js';
-import { SonarCloudVerifier } from './sonar-verifier.js';
+import { SonarCloudVerifier, isFatalAuthVerification } from './sonar-verifier.js';
 import { buildRunReport, writeRunReport } from './run-report.js';
 import { resolveSafePath } from './safe-path.js';
 
@@ -340,6 +340,13 @@ export class OmegaOrchestrator {
         };
         const submissionGate = await this.verifier.verifySubmissionGate();
         const targetGate = await this.verifier.verifyTargetGate();
+        const fatalGate = [submissionGate, targetGate].find((gate) => isFatalAuthVerification(gate));
+        if (fatalGate) {
+          const error = new Error(fatalGate.reason || 'SonarCloud authentication failed');
+          error.code = 'AUTH';
+          error.status = fatalGate.status || null;
+          throw error;
+        }
         const issues = [];
 
         for (const checkpoint of this.checkpointMgr.listCheckpoints()) {
@@ -370,6 +377,12 @@ export class OmegaOrchestrator {
             sonarResolved: result.sonarResolved
           });
           issues.push(result);
+          if (isFatalAuthVerification(result)) {
+            const error = new Error(result.verificationError || result.reason || 'SonarCloud authentication failed');
+            error.code = 'AUTH';
+            error.status = result.verificationStatusCode || null;
+            throw error;
+          }
         }
 
         const verification = { submissionGate, targetGate, issues };

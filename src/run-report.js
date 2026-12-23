@@ -149,3 +149,57 @@ export function writeRunReport(report, options = {}) {
   fs.writeFileSync(textPath, renderHumanReport(safeReport), 'utf8');
   return { jsonPath, textPath, report: safeReport };
 }
+
+export function renderWatchReport(report) {
+  const cycles = Array.isArray(report.cycles) ? report.cycles : [];
+  const lines = [
+    'Night Shift watch report',
+    `Status: ${report.status || 'unavailable'}`,
+    `Started at: ${report.startedAt || 'unavailable'}`,
+    `Planned end: ${report.plannedEndAt || 'unavailable'}`,
+    `Ended at: ${report.endedAt || 'unavailable'}`,
+    `Duration ms: ${report.durationMs ?? 'unavailable'}`,
+    `Interval ms: ${report.intervalMs ?? 'unavailable'}`,
+    `Cycle count: ${report.cycleCount ?? 0}`,
+    `Successful cycles: ${report.successfulCycles ?? 0}`,
+    `Failed cycles: ${report.failedCycles ?? 0}`,
+    `Consecutive failures: ${report.consecutiveFailures ?? 0}`,
+    `Last cycle: ${report.lastCycleStatus || 'none'}`,
+    `Last error: ${report.lastError || 'none'}`,
+    `Workflow run IDs: ${(report.workflowRunIds || []).join(', ') || 'none'}`,
+    `Submission quality gate: ${report.lastQualityGate?.submission || 'unavailable'}`,
+    `Submission quality gate passed: ${report.lastQualityGate?.submissionPassed === true}`,
+    `Target quality gate: ${report.lastQualityGate?.target || 'unavailable'}`,
+    `Target quality gate passed: ${report.lastQualityGate?.targetPassed === true}`,
+    `Verification available: ${report.lastQualityGate?.verificationAvailable === true}`,
+    `Live fixing authorized: ${report.liveFixingAuthorized === true ? 'yes' : 'no'}`,
+    `Session completed: ${report.status === 'completed'}`,
+    `All cycles succeeded: ${report.cycleCount > 0 && report.failedCycles === 0 && report.successfulCycles === report.cycleCount}`,
+    `Cycle outcomes: ${cycles.length ? cycles.map((cycle) => `${cycle.cycle}:${cycle.status}`).join(', ') : 'none'}`,
+    ...cycles.map((cycle) => (
+      `Cycle ${cycle.cycle}: omega=${cycle.omegaStatus || cycle.status || 'unavailable'} verificationAvailable=${cycle.verificationAvailable === true} submission=${cycle.submissionGate || 'unavailable'} submissionPassed=${cycle.submissionPassed === true} target=${cycle.targetGate || 'unavailable'} targetPassed=${cycle.targetPassed === true}`
+    )),
+    `Errors: ${(report.errors || []).length ? report.errors.join('; ') : 'none'}`
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
+export function writeWatchReport(report, options = {}) {
+  const reportDir = resolveSafePath(options.reportDir || 'runs', { label: 'reportDir' });
+  if (!fs.existsSync(reportDir)) {
+    fs.mkdirSync(reportDir, { recursive: true });
+  }
+  const stamp = (report.generatedAt || new Date().toISOString()).replace(/[:.]/g, '-');
+  const jsonPath = resolveSafeChildPath(reportDir, options.jsonPath || `watch-report-${stamp}.json`, {
+    baseLabel: 'reportDir',
+    label: 'jsonPath'
+  });
+  const textPath = resolveSafeChildPath(reportDir, options.textPath || `watch-report-${stamp}.txt`, {
+    baseLabel: 'reportDir',
+    label: 'textPath'
+  });
+  const safeReport = redactSecrets(report, options.secrets || []);
+  fs.writeFileSync(jsonPath, `${JSON.stringify(safeReport, null, 2)}\n`, 'utf8');
+  fs.writeFileSync(textPath, renderWatchReport(safeReport), 'utf8');
+  return { jsonPath, textPath, report: safeReport };
+}

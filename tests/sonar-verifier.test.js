@@ -85,6 +85,8 @@ test('API authentication failure is unavailable and not passed', async () => {
   assert.strictEqual(result.available, false);
   assert.strictEqual(result.passed, false);
   assert.strictEqual(result.gateStatus, 'UNAVAILABLE');
+  assert.strictEqual(result.fatalAuth, true);
+  assert.strictEqual(result.errorCode, 'AUTH');
   assert.match(result.reason, /authentication failed/i);
 });
 
@@ -94,6 +96,8 @@ test('Network or API failure is unavailable and not passed', async () => {
   assert.strictEqual(networkResult.passed, false);
   assert.strictEqual(networkResult.gateStatus, 'UNAVAILABLE');
   assert.match(networkResult.reason, /Network failure/);
+  assert.notStrictEqual(networkResult.fatalAuth, true);
+  assert.notStrictEqual(networkResult.errorCode, 'AUTH');
 
   const api = createVerifier(createSonarMockFetch({ httpStatus: 500 }));
   const apiResult = await api.verifyTargetGate();
