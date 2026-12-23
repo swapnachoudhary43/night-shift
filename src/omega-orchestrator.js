@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -43,7 +44,7 @@ function atomicWriteJson(filePath, value) {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  const tempPath = resolveSafePath(`${safePath}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`, {
+  const tempPath = resolveSafePath(`${safePath}.${Date.now()}.${crypto.randomUUID()}.tmp`, {
     label: 'checkpoint temp path'
   });
   fs.writeFileSync(tempPath, JSON.stringify(value, null, 2), 'utf8');

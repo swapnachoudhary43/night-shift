@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../src/config.js';
 import { parseCliMode } from '../src/index.js';
@@ -12,6 +13,7 @@ import { OmegaOrchestrator, readSavedOmegaCheckpoint } from '../src/omega-orches
 import {
   DEFAULT_WATCH_DURATION_MS,
   DEFAULT_WATCH_INTERVAL_MS,
+  DEFAULT_WATCH_LOCK_PATH,
   MIN_LIVE_WATCH_INTERVAL_MS,
   WatchRunner,
   readWatchSession,
@@ -981,5 +983,228 @@ test('Verify-time authentication failure stops the watch session', async () => {
   assert.strictEqual(session.status, 'failed');
   assert.strictEqual(session.successfulCycles, 0);
   await logger.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('WatchRunner rejects traversal and absolute lock paths outside the project', () => {
+  const outsideName = `night-shift-outside-${Date.now()}.lock`;
+  const relativeOutside = path.join('..', outsideName);
+  const windowsOutside = `..\\${outsideName}`;
+  const absoluteOutside = path.join(os.tmpdir(), outsideName);
+
+  for (const lockPath of ['../outside.lock', '..\\outside.lock', relativeOutside, windowsOutside, absoluteOutside]) {
+    assert.throws(
+      () => new WatchRunner({
+        config: baseConfig(),
+        lockPath,
+        sessionPath: path.join('state', `reject-${Date.now()}.json`),
+        reportDir: 'runs',
+        handleSignals: false
+      }),
+      /path traversal|unexpected absolute path|Invalid watch lock path/
+    );
+  }
+
+  for (const candidate of [
+    path.resolve('outside.lock'),
+    path.resolve('..', 'outside.lock'),
+    path.resolve('..', outsideName),
+    absoluteOutside
+  ]) {
+    assert.strictEqual(fs.existsSync(candidate), false);
+  }
+});
+
+test('Default watch lock path still uses exclusive wx creation', () => {
+  const defaultLock = path.resolve(DEFAULT_WATCH_LOCK_PATH);
+  const preexisting = fs.existsSync(defaultLock);
+  assert.strictEqual(preexisting, false);
+
+  const first = new WatchRunner({
+    config: baseConfig(),
+    handleSignals: false,
+    allowShortInterval: true,
+    durationMs: 10,
+    intervalMs: 10
+  });
+  const second = new WatchRunner({
+    config: baseConfig(),
+    handleSignals: false,
+    allowShortInterval: true,
+    durationMs: 10,
+    intervalMs: 10
+  });
+
+  try {
+    first.acquireLock();
+    assert.ok(fs.existsSync(defaultLock));
+    const payload = JSON.parse(fs.readFileSync(defaultLock, 'utf8'));
+    assert.strictEqual(payload.pid, process.pid);
+    assert.match(payload.ownerToken, new RegExp(`^${process.pid}\\.\\d+\\.[0-9a-f-]{36}$`, 'i'));
+    assert.throws(() => second.acquireLock(), /already running|occupied|EEXIST/);
+    assert.strictEqual(JSON.parse(fs.readFileSync(defaultLock, 'utf8')).ownerToken, payload.ownerToken);
+  } finally {
+    first.releaseLock();
+    second.releaseLock();
+    if (fs.existsSync(defaultLock) && !preexisting) {
+      fs.unlinkSync(defaultLock);
+    }
+  }
+});
+
+test('Owner-token release deletes only a lock owned by this process', () => {
+  const dir = makeDir('owner-token');
+  const lockPath = path.join(dir, 'watch-session.lock');
+  const runner = new WatchRunner({
+    config: baseConfig(),
+    lockPath,
+    sessionPath: path.join(dir, 'watch-session.json'),
+    reportDir: path.join(dir, 'reports'),
+    handleSignals: false,
+    allowShortInterval: true,
+    durationMs: 10,
+    intervalMs: 10
+  });
+
+  runner.acquireLock();
+  const owned = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+  assert.strictEqual(owned.ownerToken, runner.lockOwnerToken);
+
+  fs.writeFileSync(lockPath, `${JSON.stringify({ ...owned, ownerToken: 'foreign-owner' }, null, 2)}\n`);
+  runner.releaseLock();
+  assert.ok(fs.existsSync(lockPath));
+
+  fs.writeFileSync(lockPath, `${JSON.stringify(owned, null, 2)}\n`);
+  runner.lockHeld = true;
+  runner.lockOwnerToken = owned.ownerToken;
+  runner.releaseLock();
+  assert.ok(!fs.existsSync(lockPath));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Lock release refuses missing or mismatched owner tokens', () => {
+  const missingDir = makeDir('owner-token-missing');
+  const missingLock = path.join(missingDir, 'watch-session.lock');
+  const missingRunner = new WatchRunner({
+    config: baseConfig(),
+    lockPath: missingLock,
+    sessionPath: path.join(missingDir, 'watch-session.json'),
+    reportDir: path.join(missingDir, 'reports'),
+    handleSignals: false,
+    allowShortInterval: true,
+    durationMs: 10,
+    intervalMs: 10
+  });
+  missingRunner.acquireLock();
+  const missingOwned = JSON.parse(fs.readFileSync(missingLock, 'utf8'));
+  missingRunner.lockOwnerToken = null;
+  missingRunner.releaseLock();
+  assert.ok(fs.existsSync(missingLock));
+  assert.strictEqual(JSON.parse(fs.readFileSync(missingLock, 'utf8')).ownerToken, missingOwned.ownerToken);
+
+  fs.writeFileSync(missingLock, `${JSON.stringify({ pid: process.pid, createdAt: missingOwned.createdAt }, null, 2)}\n`);
+  missingRunner.lockHeld = true;
+  missingRunner.lockOwnerToken = missingOwned.ownerToken;
+  missingRunner.releaseLock();
+  assert.ok(fs.existsSync(missingLock));
+  fs.rmSync(missingDir, { recursive: true, force: true });
+
+  const mismatchDir = makeDir('owner-token-mismatch');
+  const mismatchLock = path.join(mismatchDir, 'watch-session.lock');
+  const mismatchRunner = new WatchRunner({
+    config: baseConfig(),
+    lockPath: mismatchLock,
+    sessionPath: path.join(mismatchDir, 'watch-session.json'),
+    reportDir: path.join(mismatchDir, 'reports'),
+    handleSignals: false,
+    allowShortInterval: true,
+    durationMs: 10,
+    intervalMs: 10
+  });
+  mismatchRunner.acquireLock();
+  const mismatchOwned = JSON.parse(fs.readFileSync(mismatchLock, 'utf8'));
+  mismatchRunner.lockOwnerToken = 'different-owner-token';
+  mismatchRunner.releaseLock();
+  assert.ok(fs.existsSync(mismatchLock));
+  assert.strictEqual(JSON.parse(fs.readFileSync(mismatchLock, 'utf8')).ownerToken, mismatchOwned.ownerToken);
+  fs.rmSync(mismatchDir, { recursive: true, force: true });
+});
+
+test('Watch lock child rejects traversal and unexpected argv paths', () => {
+  const dir = makeDir('lock-child-reject');
+  const childScript = fileURLToPath(new URL('./watch-lock-child.js', import.meta.url));
+  const validLock = path.join(dir, 'watch-session.lock');
+  const validResult = path.join(dir, 'result-a.txt');
+  const outsideName = `night-shift-child-outside-${Date.now()}.txt`;
+  const absoluteOutside = path.join(os.tmpdir(), outsideName);
+
+  const cases = [
+    ['../outside.lock', validResult],
+    ['..\\outside.lock', validResult],
+    [validLock, '../outside.txt'],
+    [validLock, '..\\outside.txt'],
+    [absoluteOutside, validResult],
+    [validLock, absoluteOutside],
+    [path.join(dir, 'other.lock'), validResult],
+    [validLock, path.join(dir, 'notes.txt')]
+  ];
+
+  for (const [lockArg, resultArg] of cases) {
+    const ran = spawnSync(process.execPath, [childScript, lockArg, resultArg], { encoding: 'utf8' });
+    assert.notStrictEqual(ran.status, 0);
+  }
+
+  assert.strictEqual(fs.existsSync(path.resolve('outside.lock')), false);
+  assert.strictEqual(fs.existsSync(path.resolve('outside.txt')), false);
+  assert.strictEqual(fs.existsSync(path.resolve('..', 'outside.lock')), false);
+  assert.strictEqual(fs.existsSync(path.resolve('..', 'outside.txt')), false);
+  assert.strictEqual(fs.existsSync(absoluteOutside), false);
+  assert.strictEqual(fs.existsSync(validResult), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Watch session atomic write uses a unique temporary file and succeeds', () => {
+  const dir = makeDir('atomic-write');
+  const sessionPath = path.join(dir, 'watch-session.json');
+  const runner = new WatchRunner({
+    config: baseConfig(),
+    lockPath: path.join(dir, 'watch-session.lock'),
+    sessionPath,
+    reportDir: path.join(dir, 'reports'),
+    handleSignals: false,
+    allowShortInterval: true,
+    durationMs: 10,
+    intervalMs: 10
+  });
+
+  const tempWrites = [];
+  const originalWrite = fs.writeFileSync;
+  fs.writeFileSync = function patchedWrite(file, ...args) {
+    const target = String(file);
+    if (target.endsWith('.tmp')) {
+      tempWrites.push(target);
+    }
+    return originalWrite.call(this, file, ...args);
+  };
+
+  try {
+    runner.session = { status: 'running', cycleCount: 1 };
+    runner.persistSession();
+    runner.session = { status: 'running', cycleCount: 2 };
+    runner.persistSession();
+  } finally {
+    fs.writeFileSync = originalWrite;
+  }
+
+  assert.strictEqual(tempWrites.length, 2);
+  assert.notStrictEqual(tempWrites[0], tempWrites[1]);
+  for (const tempPath of tempWrites) {
+    assert.match(path.basename(tempPath), /watch-session\.json\.\d+\.[0-9a-f-]{36}\.tmp$/i);
+    assert.strictEqual(fs.existsSync(tempPath), false);
+  }
+
+  const saved = JSON.parse(fs.readFileSync(sessionPath, 'utf8'));
+  assert.strictEqual(saved.cycleCount, 2);
+  assert.deepStrictEqual(fs.readdirSync(dir).filter((name) => name.endsWith('.tmp')), []);
   fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { validateConfig } from './config.js';
@@ -137,12 +138,12 @@ export function parseWatchLock(raw) {
 
 function atomicWriteJson(filePath, value, label) {
   const safePath = resolveSafePath(filePath, { label });
-  const dir = path.dirname(safePath);
+  const dir = resolveSafePath(path.dirname(safePath), { label: `${label} directory` });
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
   const tempPath = resolveSafePath(
-    `${safePath}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`,
+    `${safePath}.${Date.now()}.${crypto.randomUUID()}.tmp`,
     { label: `${label} temp path` }
   );
   fs.writeFileSync(tempPath, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
@@ -272,8 +273,16 @@ export class WatchRunner {
     atomicWriteJson(this.sessionPath, this.session, 'watch session path');
   }
 
+  validatedLockPath() {
+    return resolveSafePath(this.lockPath, { label: 'watch lock path' });
+  }
+
+  validatedLockDir() {
+    return resolveSafePath(path.dirname(this.validatedLockPath()), { label: 'watch lock directory' });
+  }
+
   readLockFile() {
-    const safePath = resolveSafePath(this.lockPath, { label: 'watch lock path' });
+    const safePath = this.validatedLockPath();
     if (!fs.existsSync(safePath)) {
       return { exists: false, raw: null, parsed: null };
     }
@@ -295,13 +304,14 @@ export class WatchRunner {
   }
 
   writeLockExclusive() {
-    const ownerToken = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}`;
+    const ownerToken = `${process.pid}.${Date.now()}.${crypto.randomUUID()}`;
     const payload = `${JSON.stringify({
       pid: process.pid,
       ownerToken,
       createdAt: iso(this.now())
     }, null, 2)}\n`;
-    const fd = fs.openSync(this.lockPath, 'wx');
+    const safeLockPath = this.validatedLockPath();
+    const fd = fs.openSync(safeLockPath, 'wx');
     try {
       fs.writeFileSync(fd, payload, 'utf8');
     } finally {
@@ -312,12 +322,13 @@ export class WatchRunner {
   }
 
   recoverStaleLock(observedPid) {
+    const safeLockPath = this.validatedLockPath();
     const claimPath = resolveSafePath(
-      `${this.lockPath}.stale.${process.pid}.${Math.random().toString(36).slice(2)}`,
+      `${safeLockPath}.stale.${process.pid}.${crypto.randomUUID()}`,
       { label: 'watch stale lock claim path' }
     );
     try {
-      fs.renameSync(this.lockPath, claimPath);
+      fs.renameSync(safeLockPath, claimPath);
     } catch (err) {
       if (err.code === 'ENOENT') {
         return false;
@@ -334,11 +345,18 @@ export class WatchRunner {
 
     if (!claimed.readable || claimed.pid !== observedPid || isProcessAlive(claimed.pid)) {
       try {
-        if (!fs.existsSync(this.lockPath)) {
-          fs.renameSync(claimPath, this.lockPath);
+        const restoreLockPath = this.validatedLockPath();
+        if (!fs.existsSync(restoreLockPath)) {
+          fs.renameSync(claimPath, restoreLockPath);
         }
-      } catch {
-        // Leave the claimed file in place rather than deleting an unproven lock.
+      } catch (restoreErr) {
+        this.logger.error('Failed to restore claimed watch lock after unproven stale-lock recovery', {
+          claimPath,
+          error: restoreErr.message
+        });
+        throw this.occupiedLockError(
+          `stale-lock restore failed: ${restoreErr.message}`
+        );
       }
       throw this.occupiedLockError('stale-lock ownership could not be confirmed');
     }
@@ -360,7 +378,7 @@ export class WatchRunner {
   }
 
   acquireLock() {
-    const dir = path.dirname(this.lockPath);
+    const dir = this.validatedLockDir();
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
@@ -408,9 +426,11 @@ export class WatchRunner {
       const existing = this.readLockFile();
       const owned = existing.parsed?.readable
         && existing.parsed.pid === process.pid
-        && (!this.lockOwnerToken || existing.parsed.ownerToken === this.lockOwnerToken);
-      if (owned && fs.existsSync(this.lockPath)) {
-        fs.unlinkSync(this.lockPath);
+        && Boolean(this.lockOwnerToken)
+        && existing.parsed.ownerToken === this.lockOwnerToken;
+      const safeLockPath = this.validatedLockPath();
+      if (owned && fs.existsSync(safeLockPath)) {
+        fs.unlinkSync(safeLockPath);
       }
     } catch (err) {
       this.logger.error('Failed to release watch lock', { error: err.message });

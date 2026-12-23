@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveSafeChildPath, resolveSafePath } from './safe-path.js';
@@ -22,7 +23,7 @@ export class CheckpointManager {
     const filePath = this.getCheckpointPath(issueId);
     const tempPath = resolveSafeChildPath(
       this.stateDir,
-      `${path.basename(filePath)}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`,
+      `${path.basename(filePath)}.${Date.now()}.${crypto.randomUUID()}.tmp`,
       { baseLabel: 'stateDir', label: 'checkpoint temp path' }
     );
 
