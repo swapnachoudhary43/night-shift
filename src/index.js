@@ -55,12 +55,29 @@ export async function main() {
     logger.error('Execution failed', { error: err.message });
     process.exitCode = 1;
   } finally {
-    await logger.close();
+    try {
+      await logger.close();
+    } catch (err) {
+      logger.error('Logger cleanup failed', { error: err.message });
+      process.exitCode = 1;
+    }
   }
 }
 
 const currentFile = fileURLToPath(import.meta.url);
 
+export async function startCli(run = main) {
+  try {
+    await run();
+  } catch (err) {
+    console.error('Night Shift failed', err);
+    process.exitCode = 1;
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(currentFile)) {
-  main();
+  startCli().catch((err) => {
+    console.error('Night Shift failed', err);
+    process.exitCode = 1;
+  });
 }

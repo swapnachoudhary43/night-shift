@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveSafeChildPath, resolveSafePath } from './safe-path.js';
 
 const SECRET_KEY_PATTERN = /(token|secret|password|authorization|api[_-]?key|credential)/i;
 
@@ -130,13 +131,19 @@ export function renderHumanReport(report) {
 }
 
 export function writeRunReport(report, options = {}) {
-  const reportDir = options.reportDir || 'runs';
+  const reportDir = resolveSafePath(options.reportDir || 'runs', { label: 'reportDir' });
   if (!fs.existsSync(reportDir)) {
     fs.mkdirSync(reportDir, { recursive: true });
   }
   const stamp = (report.generatedAt || new Date().toISOString()).replace(/[:.]/g, '-');
-  const jsonPath = options.jsonPath || path.join(reportDir, `report-${stamp}.json`);
-  const textPath = options.textPath || path.join(reportDir, `report-${stamp}.txt`);
+  const jsonPath = resolveSafeChildPath(reportDir, options.jsonPath || `report-${stamp}.json`, {
+    baseLabel: 'reportDir',
+    label: 'jsonPath'
+  });
+  const textPath = resolveSafeChildPath(reportDir, options.textPath || `report-${stamp}.txt`, {
+    baseLabel: 'reportDir',
+    label: 'textPath'
+  });
   const safeReport = redactSecrets(report, options.secrets || []);
   fs.writeFileSync(jsonPath, `${JSON.stringify(safeReport, null, 2)}\n`, 'utf8');
   fs.writeFileSync(textPath, renderHumanReport(safeReport), 'utf8');

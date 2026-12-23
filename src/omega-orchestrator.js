@@ -17,6 +17,7 @@ import { CheckpointManager } from './checkpoint.js';
 import { TirionFixer } from './tirion-fixer.js';
 import { SonarCloudVerifier } from './sonar-verifier.js';
 import { buildRunReport, writeRunReport } from './run-report.js';
+import { resolveSafePath } from './safe-path.js';
 
 export const OMEGA_WORKFLOW_ID = 'night-shift-scout-triage-fix-verify';
 export const DEFAULT_OMEGA_CHECKPOINT_PATH = path.join('state', 'omega-workflow-checkpoint.json');
@@ -32,21 +33,29 @@ function noopLogger() {
   };
 }
 
+function safeCheckpointPath(checkpointPath = DEFAULT_OMEGA_CHECKPOINT_PATH) {
+  return resolveSafePath(checkpointPath, { label: 'checkpointPath' });
+}
+
 function atomicWriteJson(filePath, value) {
-  const dir = path.dirname(filePath);
+  const safePath = safeCheckpointPath(filePath);
+  const dir = path.dirname(safePath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  const tempPath = `${filePath}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+  const tempPath = resolveSafePath(`${safePath}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`, {
+    label: 'checkpoint temp path'
+  });
   fs.writeFileSync(tempPath, JSON.stringify(value, null, 2), 'utf8');
-  fs.renameSync(tempPath, filePath);
+  fs.renameSync(tempPath, safePath);
 }
 
 export function readSavedOmegaCheckpoint(checkpointPath = DEFAULT_OMEGA_CHECKPOINT_PATH) {
-  if (!fs.existsSync(checkpointPath)) {
+  const safePath = safeCheckpointPath(checkpointPath);
+  if (!fs.existsSync(safePath)) {
     return null;
   }
-  return JSON.parse(fs.readFileSync(checkpointPath, 'utf8'));
+  return JSON.parse(fs.readFileSync(safePath, 'utf8'));
 }
 
 export function isIssueCheckpoint(checkpoint) {
@@ -133,7 +142,7 @@ export function createCheckpointEventHandler({ checkpointPath, logger }) {
         checkpoint: event.checkpoint
       });
       fs.appendFileSync(
-        `${checkpointPath}.jsonl`,
+        resolveSafePath(`${safeCheckpointPath(checkpointPath)}.jsonl`, { label: 'checkpoint history path' }),
         `${JSON.stringify({
           workflowRunId: event.workflowRunId,
           phase: event.checkpoint.phase,
@@ -185,10 +194,10 @@ export class OmegaOrchestrator {
     this.config = options.config || {};
     this.logger = options.logger || noopLogger();
     this.checkpointMgr = options.checkpointMgr || new CheckpointManager();
-    this.checkpointPath = options.checkpointPath || DEFAULT_OMEGA_CHECKPOINT_PATH;
+    this.checkpointPath = safeCheckpointPath(options.checkpointPath || DEFAULT_OMEGA_CHECKPOINT_PATH);
     this.fetchImpl = options.fetchImpl;
     this.hangAfterScout = Boolean(options.hangAfterScout);
-    this.callLogPath = options.callLogPath || null;
+    this.callLogPath = options.callLogPath ? resolveSafePath(options.callLogPath, { label: 'callLogPath' }) : null;
     this.scout = options.scout || new SonarScout({
       config: this.config,
       logger: this.logger,
@@ -215,7 +224,7 @@ export class OmegaOrchestrator {
       fetchImpl: options.sonarFetchImpl || this.fetchImpl,
       maxAnalysisAgeMs: options.maxAnalysisAgeMs
     });
-    this.reportDir = options.reportDir || 'runs';
+    this.reportDir = resolveSafePath(options.reportDir || 'runs', { label: 'reportDir' });
     this.lastStageOutputs = {};
   }
 
@@ -223,7 +232,7 @@ export class OmegaOrchestrator {
     if (!this.callLogPath) {
       return;
     }
-    fs.appendFileSync(this.callLogPath, `${JSON.stringify({ name, at: new Date().toISOString() })}\n`, 'utf8');
+    fs.appendFileSync(resolveSafePath(this.callLogPath, { label: 'callLogPath' }), `${JSON.stringify({ name, at: new Date().toISOString() })}\n`, 'utf8');
   }
 
   createTools() {

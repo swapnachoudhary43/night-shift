@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveSafeChildPath, resolveSafePath } from './safe-path.js';
 
 export class CheckpointManager {
   constructor(options = {}) {
-    this.stateDir = options.stateDir || 'state';
+    this.stateDir = resolveSafePath(options.stateDir || 'state', { label: 'stateDir' });
     if (!fs.existsSync(this.stateDir)) {
       fs.mkdirSync(this.stateDir, { recursive: true });
     }
@@ -11,13 +12,20 @@ export class CheckpointManager {
 
   getCheckpointPath(issueId) {
     const safeId = String(issueId).replace(/[^a-zA-Z0-9_-]/g, '_');
-    return path.join(this.stateDir, `checkpoint-${safeId}.json`);
+    return resolveSafeChildPath(this.stateDir, `checkpoint-${safeId}.json`, {
+      baseLabel: 'stateDir',
+      label: 'checkpoint path'
+    });
   }
 
   async saveCheckpoint(issueId, state) {
     const filePath = this.getCheckpointPath(issueId);
-    const tempPath = `${filePath}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
-    
+    const tempPath = resolveSafeChildPath(
+      this.stateDir,
+      `${path.basename(filePath)}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`,
+      { baseLabel: 'stateDir', label: 'checkpoint temp path' }
+    );
+
     const checkpointData = {
       issueId,
       updatedAt: new Date().toISOString(),
@@ -25,8 +33,7 @@ export class CheckpointManager {
     };
 
     const content = JSON.stringify(checkpointData, null, 2);
-    
-    // Atomic write: write to temp file then rename
+
     fs.writeFileSync(tempPath, content, 'utf8');
     fs.renameSync(tempPath, filePath);
     return filePath;
@@ -54,7 +61,10 @@ export class CheckpointManager {
     return files
       .filter((f) => f.startsWith('checkpoint-') && f.endsWith('.json'))
       .map((f) => {
-        const filePath = path.join(this.stateDir, f);
+        const filePath = resolveSafeChildPath(this.stateDir, f, {
+          baseLabel: 'stateDir',
+          label: 'checkpoint file'
+        });
         try {
           const raw = fs.readFileSync(filePath, 'utf8');
           return JSON.parse(raw);

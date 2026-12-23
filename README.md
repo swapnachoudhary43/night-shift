@@ -14,7 +14,8 @@ Pull requests, merges, live ledger edits, and a live passing SonarCloud quality 
 
 - `src/config.js`: Configuration loading and validation with robust environment variable parsing.
 - `src/logger.js`: Structured timestamped JSONL logging (`runs/`).
-- `src/checkpoint.js`: Persistent per-issue workflow checkpoints with atomic file writes (temp file + rename) and safe resume-state loading (`state/`).
+- `src/safe-path.js`: Resolves untrusted paths to absolute paths and rejects traversal, unexpected absolute paths, and symlink escapes outside the approved base directory.
+- `src/checkpoint.js`: Persistent per-issue workflow checkpoints with atomic file writes (temp file + rename) and safe resume-state loading (`state/`). Checkpoint directories must resolve inside the project working directory.
 - `src/scout.js`: SonarCloud Scout integrating authenticated SonarQube Cloud Web API queries (`GET /api/issues/search`), pagination, normalized issue records (`key`, `rule`, `severity`, `component`, `message`, `type`, `status`), robust error handling, and persistent atomic issue queue management under `state/` preserving existing triage statuses.
 - `src/triage.js`: Triage Agent implementing conservative deterministic issue classification (`safe` vs `needs-human`). CRITICAL/BLOCKER, security issues, sensitive paths, eval/dynamic execution, and uncertain cases are `needs-human`. Only clearly low-risk MINOR or INFO issues may be `safe`.
 - `src/pipeline.js`: Scout → Triage workflow. Saves a pipeline checkpoint after Scout and again after Triage, and skips issues that are already triaged.
@@ -59,7 +60,7 @@ Verification uses these documented SonarCloud APIs:
 - `GET /api/qualitygates/project_status` with `projectKey`, `branch`, `analysisId`, and `organization` when configured. Fields used: `projectStatus.status`, `projectStatus.conditions`.
 - `GET /api/issues/search` with `issues`, `componentKeys`, `ps=1`, and `organization` when configured. Fields used: `issues[].key`, `issues[].status`, `issues[].issueStatus`, `issues[].resolution`, `issues[].project`.
 
-Reports are written to `runs/report-*.json` and `runs/report-*.txt`. Tokens and other secrets are redacted.
+Reports are written to `runs/report-*.json` and `runs/report-*.txt`. Tokens and other secrets are redacted. Custom checkpoint and report directories are allowed only when they resolve inside the project working directory. Path checks use `realpath` on existing path prefixes; a remaining limitation is a race between that check and the later filesystem operation.
 
 ## Setup & Requirements
 

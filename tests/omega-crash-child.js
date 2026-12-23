@@ -1,10 +1,13 @@
+import path from 'node:path';
 import { OmegaOrchestrator } from '../src/omega-orchestrator.js';
 import { CheckpointManager } from '../src/checkpoint.js';
+import { resolveSafePath } from '../src/safe-path.js';
 
-const dir = process.argv[2];
-if (!dir) {
-  throw new Error('crash child requires a working directory');
+const rawDir = process.argv[2];
+if (!rawDir || !/^state[\\/]test-omega-crash-[0-9]+$/.test(rawDir)) {
+  throw new Error('crash child requires a working directory under state/test-omega-crash-<timestamp>');
 }
+const dir = resolveSafePath(rawDir, { label: 'crash child directory' });
 
 const issues = [
   {
@@ -34,10 +37,10 @@ const orchestrator = new OmegaOrchestrator({
     SONAR_PROJECT_KEY: 'swapnachoudhary43_night-shift-ledger'
   },
   checkpointMgr: new CheckpointManager({ stateDir: dir }),
-  checkpointPath: `${dir}/omega-workflow-checkpoint.json`,
-  callLogPath: `${dir}/calls.jsonl`,
+  checkpointPath: path.join(dir, 'omega-workflow-checkpoint.json'),
+  callLogPath: path.join(dir, 'calls.jsonl'),
   hangAfterScout: true,
-  reportDir: `${dir}/reports`,
+  reportDir: path.join(dir, 'reports'),
   fetchImpl: async (url) => {
     const parsed = new URL(url);
     if (parsed.pathname.endsWith('/project_analyses/search')) {

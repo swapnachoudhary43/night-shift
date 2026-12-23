@@ -51,7 +51,7 @@ export function listWorkspaceFiles(workspaceDir) {
     }
   };
   walk(workspaceDir);
-  return files.sort();
+  return files.sort((a, b) => a.localeCompare(b));
 }
 
 export function snapshotWorkspace(workspaceDir) {
@@ -65,7 +65,7 @@ export function snapshotWorkspace(workspaceDir) {
 export function diffSnapshots(before, after) {
   const changedFiles = [];
   const names = new Set([...Object.keys(before), ...Object.keys(after)]);
-  for (const name of [...names].sort()) {
+  for (const name of [...names].sort((a, b) => a.localeCompare(b))) {
     if (before[name] !== after[name]) {
       changedFiles.push(name);
     }
